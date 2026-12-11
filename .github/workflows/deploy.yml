@@ -16,6 +16,7 @@ permissions:
 jobs:
   deploy:
     runs-on: self-hosted
+    environment: production
     timeout-minutes: 30
     steps:
       - name: Checkout Repository
@@ -44,6 +45,7 @@ jobs:
           SESSION_MAX_AGE_DAYS: ${{ vars.SESSION_MAX_AGE_DAYS }}
           SESSION_RETENTION_DAYS: ${{ vars.SESSION_RETENTION_DAYS }}
           LOG_LEVEL: ${{ vars.LOG_LEVEL }}
+          TZ: ${{ vars.TZ }}
           CLAUDE_MAX_TURNS: ${{ vars.CLAUDE_MAX_TURNS }}
           CLAUDE_TIMEOUT_SECONDS: ${{ vars.CLAUDE_TIMEOUT_SECONDS }}
           CLAUDE_MAX_PARALLEL: ${{ vars.CLAUDE_MAX_PARALLEL }}

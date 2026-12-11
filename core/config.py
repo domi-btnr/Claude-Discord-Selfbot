@@ -113,7 +113,7 @@ def load_config() -> Config:
     log_level = _get("LOG_LEVEL", "INFO").upper()
     if log_level not in LOG_LEVELS:
         raise ConfigError(f"LOG_LEVEL must be one of {sorted(LOG_LEVELS)}")
-    workdir = Path(_get("CLAUDE_WORKDIR", str(Path.home() / "discord-claude-workdir")))
+    workdir = Path(_get("CLAUDE_WORKDIR", str(Path.home() / "claude-discord-selfbot-workdir")))
     # Next to the session files, so both live in the same Docker volume.
     claude_dir = Path(_get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude")))
 

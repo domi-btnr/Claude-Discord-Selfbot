@@ -1,13 +1,14 @@
-# discord-claude-selfbot
+# Claude Discord Selfbot
 
-Connects a Discord account to Claude.
+Connects a Discord account to Claude through the Claude Agent SDK, using a
+Claude Pro or Max subscription.
 The account only reacts when an account listed in `OWNER_IDS` @-mentions
 it, replies to one of its messages, or sends it a 1:1 DM. Everything else
 is silently ignored.
 
 > [!CAUTION]
-> Self-bots violate Discord's Terms of Service. Use a throwaway
-> account only; the risk of a ban is yours.
+> Self-bots violate Discord's Terms of Service and can get the account
+> banned.
 
 ## Configuration
 
@@ -26,6 +27,7 @@ Copy `.env.example` to `.env` and fill it in:
 | `SESSION_MAX_AGE_DAYS` | a chat starts a new session once its current one is this old (default 14) |
 | `SESSION_RETENTION_DAYS` | sessions not used for this many days are deleted |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, … |
+| `TZ` | optional, time zone for timestamps, e.g. `Europe/Berlin` (default UTC) |
 | `CLAUDE_MAX_TURNS` | optional, agent turns per ping (default 15, each web search or fetch is one) |
 | `CLAUDE_TIMEOUT_SECONDS` | optional, abort a request after this time (default 300) |
 | `CLAUDE_MAX_PARALLEL` | optional, Claude requests at the same time across all chats (default 2, each needs about 200–400 MB RAM) |
@@ -80,14 +82,15 @@ Create `.env` next to `docker-compose.yml`, then:
 docker compose up -d --build
 ```
 
-Sessions live in the volume `discord-claude-selfbot-data`. The container is
+Sessions live in the volume `claude-discord-selfbot-data`. The container is
 limited to 1 GB RAM; lower `CLAUDE_MAX_PARALLEL` on small hosts.
 
 ### Deploying with GitHub Actions
 
 `.github/workflows/deploy.yml` builds and restarts the container on a
 self-hosted runner on every push to `main` (or by hand via *Run workflow*).
-Instead of a `.env` on the host it uses:
+Instead of a `.env` on the host it uses the environment `production`
+(*Settings → Environments*, deployment branches limited to `main`):
 
 - **Secrets:** `DISCORD_USER_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`
 - **Variables:** `OWNER_IDS` and optionally any other setting from the table
@@ -128,9 +131,9 @@ unknown commands are ignored and only logged.
   Code compacts the context automatically when it gets close to the limit.
 - **Tools:** `WebSearch` and `WebFetch` (no private or local addresses),
   plus `load_older_messages`, `view_images` and `load_messages_around` with
-  hard limits in code. All other Claude Code tools, claude.ai connectors (including past-chat
-  search), memory and `CLAUDE.md` files are disabled, so the bot never sees
-  other chats of the Claude account.
+  hard limits in code. All other Claude Code tools, claude.ai connectors
+  (including past-chat search), memory and `CLAUDE.md` files are disabled,
+  so the bot never sees other chats of the Claude account.
 - **Replies:** Discord-compatible Markdown, sent as a reply without ping and
   split into at most three messages. Anything that is not an AI reply
   (limits, errors) is an English block quote with a ⏳ or ⚠️ reaction.

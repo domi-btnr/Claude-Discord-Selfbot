@@ -50,8 +50,8 @@ utils/            text, markdown, splitting, images, replies
 
 Only `main.py` sits at the repository root; everything else is in
 packages that import each other absolutely (`from core.config import …`).
-No `__init__.py` files; the packages are namespace packages on purpose. Avoid top-level names
-that an installed dependency also uses.
+No `__init__.py` files; the packages are namespace packages on purpose.
+Avoid top-level names that an installed dependency also uses.
 
 ## Conventions
 
@@ -86,13 +86,13 @@ docker compose build -q
 ```
 
 ```bash
-docker run --rm --read-only --tmpfs /tmp -v "$PWD":/lint:ro discord-claude-selfbot:latest sh -c 'pip install -q --target /tmp/t pyflakes pycodestyle && cd /lint && PYTHONPATH=/tmp/t python -m pyflakes main.py core claude cogs commands history utils && PYTHONPATH=/tmp/t python -m pycodestyle --max-line-length=99 main.py core claude cogs commands history utils'
+docker run --rm --read-only --tmpfs /tmp -v "$PWD":/lint:ro claude-discord-selfbot:latest sh -c 'pip install -q --target /tmp/t pyflakes pycodestyle && cd /lint && PYTHONPATH=/tmp/t python -m pyflakes main.py core claude cogs commands history utils && PYTHONPATH=/tmp/t python -m pycodestyle --max-line-length=99 main.py core claude cogs commands history utils'
 ```
 
 Smoke test that config and all cogs load (dummy values, no network):
 
 ```bash
-docker run --rm --network none --read-only --tmpfs /tmp -e DISCORD_USER_TOKEN=dummy-token-value -e CLAUDE_CODE_OAUTH_TOKEN=dummy-token-value -e OWNER_IDS=1 discord-claude-selfbot:latest python -c "
+docker run --rm --network none --read-only --tmpfs /tmp -e DISCORD_USER_TOKEN=dummy-token-value -e CLAUDE_CODE_OAUTH_TOKEN=dummy-token-value -e OWNER_IDS=1 claude-discord-selfbot:latest python -c "
 import asyncio
 from core.config import load_config
 from core.logs import setup_logging
