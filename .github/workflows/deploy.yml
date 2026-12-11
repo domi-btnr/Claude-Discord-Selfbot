@@ -1,0 +1,66 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build Image
+        run: docker compose build
+
+      # Tokens are Actions secrets, everything else Actions variables.
+      # Unset ones are removed, so they fall back to the code defaults.
+      - name: Restart Container
+        env:
+          DISCORD_USER_TOKEN: ${{ secrets.DISCORD_USER_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OWNER_IDS: ${{ vars.OWNER_IDS }}
+          ALLOWED_CHANNEL_IDS: ${{ vars.ALLOWED_CHANNEL_IDS }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          HISTORY_START: ${{ vars.HISTORY_START }}
+          HISTORY_STEP: ${{ vars.HISTORY_STEP }}
+          HISTORY_MAX: ${{ vars.HISTORY_MAX }}
+          AROUND_RADIUS: ${{ vars.AROUND_RADIUS }}
+          AROUND_MAX_CALLS: ${{ vars.AROUND_MAX_CALLS }}
+          MAX_IMAGES_PER_REQUEST: ${{ vars.MAX_IMAGES_PER_REQUEST }}
+          SESSION_MAX_AGE_DAYS: ${{ vars.SESSION_MAX_AGE_DAYS }}
+          SESSION_RETENTION_DAYS: ${{ vars.SESSION_RETENTION_DAYS }}
+          LOG_LEVEL: ${{ vars.LOG_LEVEL }}
+          CLAUDE_MAX_TURNS: ${{ vars.CLAUDE_MAX_TURNS }}
+          CLAUDE_TIMEOUT_SECONDS: ${{ vars.CLAUDE_TIMEOUT_SECONDS }}
+          CLAUDE_MAX_PARALLEL: ${{ vars.CLAUDE_MAX_PARALLEL }}
+        run: |
+          # Keep the running container if something required is missing.
+          for name in DISCORD_USER_TOKEN CLAUDE_CODE_OAUTH_TOKEN OWNER_IDS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set"
+              exit 1
+            fi
+          done
+          for name in $(compgen -e); do
+            if [ -z "${!name}" ]; then unset "$name"; fi
+          done
+          docker compose up -d --remove-orphans
+
+      - name: Clean Up Docker Images and Build Cache
+        run: |
+          docker image prune -f
+          docker builder prune -f

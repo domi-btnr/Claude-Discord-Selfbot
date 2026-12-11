@@ -1,0 +1,52 @@
+services:
+  bot:
+    build: .
+    image: discord-claude-selfbot:latest
+    container_name: discord-claude-selfbot
+    # Values come from the shell (deploy workflow) or from .env next to this
+    # file. Empty = default from the code.
+    environment:
+      TZ: Europe/Berlin
+      DISCORD_USER_TOKEN: ${DISCORD_USER_TOKEN:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      OWNER_IDS: ${OWNER_IDS:-}
+      ALLOWED_CHANNEL_IDS: ${ALLOWED_CHANNEL_IDS:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      HISTORY_START: ${HISTORY_START:-}
+      HISTORY_STEP: ${HISTORY_STEP:-}
+      HISTORY_MAX: ${HISTORY_MAX:-}
+      AROUND_RADIUS: ${AROUND_RADIUS:-}
+      AROUND_MAX_CALLS: ${AROUND_MAX_CALLS:-}
+      MAX_IMAGES_PER_REQUEST: ${MAX_IMAGES_PER_REQUEST:-}
+      SESSION_MAX_AGE_DAYS: ${SESSION_MAX_AGE_DAYS:-}
+      SESSION_RETENTION_DAYS: ${SESSION_RETENTION_DAYS:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      CLAUDE_MAX_TURNS: ${CLAUDE_MAX_TURNS:-}
+      CLAUDE_TIMEOUT_SECONDS: ${CLAUDE_TIMEOUT_SECONDS:-}
+      CLAUDE_MAX_PARALLEL: ${CLAUDE_MAX_PARALLEL:-}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    volumes:
+      - claude-data:/home/app/.claude
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1g
+          pids: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  claude-data:
+    # Fixed name, so the sessions do not depend on the checkout folder.
+    name: discord-claude-selfbot-data
