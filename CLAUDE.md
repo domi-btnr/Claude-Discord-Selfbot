@@ -1,0 +1,135 @@
+# CLAUDE.md
+
+Discord self-bot (user account, not a bot account) that answers owner pings
+with Claude through the Claude Agent SDK. See README.md for setup, commands
+and behavior; this file covers what to keep in mind when changing the code.
+
+## Hard rules
+
+- Discord library is `discord.py-self`. Never install `pycord-self` (known
+  malicious package), plain `discord.py` or Pycord.
+- Claude only through `claude-agent-sdk` and its bundled CLI, authenticated
+  with `CLAUDE_CODE_OAUTH_TOKEN`. No Anthropic API key, no direct HTTP calls
+  to the API with the OAuth token (this is also why `/usage` can only show
+  what the last request reported). `ANTHROPIC_API_KEY` set = refuse to start.
+- Never log, print or commit tokens. `.env` stays in `.gitignore` and
+  `.dockerignore`; `core/logs.py` redacts known secrets. The Discord token is
+  removed from `os.environ` after loading, because the SDK passes the whole
+  environment to the CLI.
+- Claude runs locked down: `setting_sources=[]` (no settings, no CLAUDE.md),
+  `strict_mcp_config`, `permission_mode="dontAsk"`, `max_turns` limited. The
+  only built-in tools are `WebSearch` and `WebFetch`; everything else comes
+  from the in-process MCP server in `claude/tools.py` with hard limits in
+  code. Do not enable Bash, Read, Write etc.
+- `WebFetch` runs inside the container, so `claude/webguard.py` denies
+  URLs that resolve to private, loopback or link-local addresses. Keep the
+  hook in `_options`. Image downloads only go to Discord's CDN/media proxy.
+- The bot is isolated from the rest of the Claude account: claude.ai
+  connectors (incl. past-chat search), auto/org memory and CLAUDE.md files
+  are switched off via environment variables in `ClaudeService._options`.
+  Keep them off; context comes only from the Discord chat itself.
+- The account must not act on its own: no friend requests, no server joins,
+  no status changes, no new DMs except the fallback DM to the owner who
+  triggered a failed reply. Only `OWNER_IDS` can trigger anything.
+- Respect Discord rate limits: history requests go through the lock in
+  `MessageCache`, never in parallel.
+- Do not connect to Discord or start the bot with real tokens yourself; the
+  owner does that.
+
+## Layout
+
+```
+main.py           entry point (python main.py)
+core/             bot client, config, logging, triggers, posting check
+cogs/             responder (AI replies), command dispatch, housekeeping
+commands/         one module per owner command, loaded automatically
+claude/           Agent SDK service, prompts, tools, sessions
+history/          message formatter and per-channel cache
+utils/            text, markdown, splitting, images, replies
+```
+
+Only `main.py` sits at the repository root; everything else is in
+packages that import each other absolutely (`from core.config import …`).
+No `__init__.py` files; the packages are namespace packages on purpose. Avoid top-level names
+that an installed dependency also uses.
+
+## Conventions
+
+- Python 3.12, type hints, PEP 8 with max line length 99.
+- No pyproject.toml, uv, tests or mypy. `requirements.txt` is a lockfile
+  from `pip freeze` (see "Regenerating requirements.txt" below).
+- Code, comments, README and every message the bot sends are English.
+- Few comments: only where the reason is not obvious. No separator lines.
+- Anything the bot sends that is not an AI reply is a block quote via
+  `send_system` (`utils/replies.py`). Headings (`###`) only as real
+  titles (/help, /usage, /resume list), never for status or error notes.
+- AI replies are converted to Discord's Markdown subset
+  (`utils/markdown.py`) and split by `utils/splitting.py`
+  (max 3 messages, code blocks kept whole where possible).
+- New owner command: add `commands/<name>.py` exporting
+  `COMMAND = BotCommand(...)`; it is picked up automatically. New cog: add a
+  module with `setup()` to `cogs/`, also loaded automatically. Both are
+  logged at startup. Unknown commands stay silent (log only).
+- Anything that touches a channel's Claude session runs under
+  `ClaudeService.lock(channel_id)`.
+- Session state (channel -> current and earlier sessions) is persisted in
+  `$CLAUDE_CONFIG_DIR/discord-selfbot-sessions.json`; keep the loader
+  tolerant of older formats.
+
+## Checking changes
+
+Python 3.12 may not be installed locally; use Docker. Nothing below
+connects to Discord or Claude.
+
+```bash
+docker compose build -q
+```
+
+```bash
+docker run --rm --read-only --tmpfs /tmp -v "$PWD":/lint:ro discord-claude-selfbot:latest sh -c 'pip install -q --target /tmp/t pyflakes pycodestyle && cd /lint && PYTHONPATH=/tmp/t python -m pyflakes main.py core claude cogs commands history utils && PYTHONPATH=/tmp/t python -m pycodestyle --max-line-length=99 main.py core claude cogs commands history utils'
+```
+
+Smoke test that config and all cogs load (dummy values, no network):
+
+```bash
+docker run --rm --network none --read-only --tmpfs /tmp -e DISCORD_USER_TOKEN=dummy-token-value -e CLAUDE_CODE_OAUTH_TOKEN=dummy-token-value -e OWNER_IDS=1 discord-claude-selfbot:latest python -c "
+import asyncio
+from core.config import load_config
+from core.logs import setup_logging
+from core.bot import DiscordClaudeBot, extension_names
+
+async def main():
+    bot = DiscordClaudeBot(load_config(), setup_logging('WARNING', []))
+    for extension in extension_names():
+        await bot.load_extension(extension)
+    print(sorted(bot.cogs))
+    await bot.close()
+
+asyncio.run(main())
+"
+```
+
+For behavior, write a throwaway script outside the repo that builds the bot
+with dummy config and calls cogs/commands with stub Discord objects
+(`types.SimpleNamespace`) and a stubbed `ClaudeService._run` or
+`ClaudeSDKClient`, then mount it into the container with `-v`.
+
+## Regenerating requirements.txt
+
+`requirements.txt` works as a lockfile: every package including
+sub-dependencies, pinned exactly. Regenerate it in a fresh environment,
+ideally the same image as in production:
+
+```bash
+docker run --rm -v "$PWD":/out python:3.12-slim sh -c "pip install -q --root-user-action=ignore discord.py-self claude-agent-sdk python-dotenv Pillow && pip freeze > /out/requirements.txt"
+```
+
+Then rebuild the image and test briefly. The Claude Code CLI version is
+tied to the `claude-agent-sdk` version.
+
+## Git
+
+- Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `build:`,
+  `chore:`), grouped into meaningful commits rather than one per edit.
+- Before every commit check that neither `.env` nor any token is staged.
+- No remote changes and no pushing; the owner does that.

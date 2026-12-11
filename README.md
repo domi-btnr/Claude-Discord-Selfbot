@@ -1,0 +1,142 @@
+# discord-claude-selfbot
+
+Connects a Discord account to Claude.
+The account only reacts when an account listed in `OWNER_IDS` @-mentions
+it, replies to one of its messages, or sends it a 1:1 DM. Everything else
+is silently ignored.
+
+> [!CAUTION]
+> Self-bots violate Discord's Terms of Service. Use a throwaway
+> account only; the risk of a ban is yours.
+
+## Configuration
+
+Copy `.env.example` to `.env` and fill it in:
+
+| Variable | Meaning |
+| --- | --- |
+| `DISCORD_USER_TOKEN` | token of the Discord account |
+| `CLAUDE_CODE_OAUTH_TOKEN` | from `claude setup-token` (see below) |
+| `OWNER_IDS` | comma-separated user IDs that may trigger the bot |
+| `ALLOWED_CHANNEL_IDS` | optional, empty = everywhere |
+| `CLAUDE_MODEL` | default model, e.g. `sonnet` (switch at runtime with `/model`) |
+| `HISTORY_START` / `HISTORY_STEP` / `HISTORY_MAX` | start window, load step, hard maximum per request |
+| `AROUND_RADIUS` / `AROUND_MAX_CALLS` | excerpts around old messages |
+| `MAX_IMAGES_PER_REQUEST` | image budget per request |
+| `SESSION_MAX_AGE_DAYS` | a chat starts a new session once its current one is this old (default 14) |
+| `SESSION_RETENTION_DAYS` | sessions not used for this many days are deleted |
+| `LOG_LEVEL` | `DEBUG`, `INFO`, … |
+| `CLAUDE_MAX_TURNS` | optional, agent turns per ping (default 15, each web search or fetch is one) |
+| `CLAUDE_TIMEOUT_SECONDS` | optional, abort a request after this time (default 300) |
+| `CLAUDE_MAX_PARALLEL` | optional, Claude requests at the same time across all chats (default 2, each needs about 200–400 MB RAM) |
+| `CLAUDE_WORKDIR` | optional, working directory for Claude sessions when running locally (set by the Dockerfile in Docker) |
+
+> [!IMPORTANT]
+> `ANTHROPIC_API_KEY` must **not** be set. It would take precedence over the
+> OAuth token and bill the API instead of your plan, so the bot refuses to
+> start.
+
+## Creating the OAuth token
+
+On a machine with a browser and the Claude Code CLI installed:
+
+```bash
+claude setup-token
+```
+
+> [!WARNING]
+> The token is valid for one year. Create a new one before it expires and
+> replace it in `.env` or the Actions secret.
+
+Put the printed token into `.env` as `CLAUDE_CODE_OAUTH_TOKEN`. Without a
+separate CLI, the one bundled with the SDK works too (after the local
+install below):
+
+```bash
+.venv/bin/python -c "import claude_agent_sdk, pathlib, subprocess; subprocess.run([str(pathlib.Path(claude_agent_sdk.__file__).parent / '_bundled' / 'claude'), 'setup-token'])"
+```
+
+## Running locally (venv)
+
+Requires Python 3.12.
+
+```bash
+python3.12 -m venv .venv
+```
+
+```bash
+.venv/bin/pip install -r requirements.txt
+```
+
+```bash
+.venv/bin/python main.py
+```
+
+## Running with Docker
+
+Create `.env` next to `docker-compose.yml`, then:
+
+```bash
+docker compose up -d --build
+```
+
+Sessions live in the volume `discord-claude-selfbot-data`. The container is
+limited to 1 GB RAM; lower `CLAUDE_MAX_PARALLEL` on small hosts.
+
+### Deploying with GitHub Actions
+
+`.github/workflows/deploy.yml` builds and restarts the container on a
+self-hosted runner on every push to `main` (or by hand via *Run workflow*).
+Instead of a `.env` on the host it uses:
+
+- **Secrets:** `DISCORD_USER_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`
+- **Variables:** `OWNER_IDS` and optionally any other setting from the table
+  above
+
+After changing a secret or variable, run the workflow again.
+
+> [!CAUTION]
+> In a public repository, set *Settings → Actions → General → Approval for
+> running fork pull request workflows* to *Require approval for all external
+> contributors*. Otherwise a pull request can add its own workflow and run
+> it on the self-hosted runner.
+
+## Commands
+
+Owner only, in every allowed channel, with or without mentioning the
+account (`/usage` or `@account /usage`). Commands never reach the model;
+unknown commands are ignored and only logged.
+
+| Command | Description |
+| --- | --- |
+| `/help [command]` | list of commands, or details for one, e.g. `/help model` |
+| `/usage` | plan usage per limit window (5-hour, weekly) as reported with the last request, plus the estimated cost of this chat and since start |
+| `/model [name]` | show the current model, or switch it until the next restart (`sonnet`, `opus`, `haiku`, `fable`, `best`, `default` or a full model ID) |
+| `/reset` | end the session of this chat, the next ping starts fresh |
+| `/resume [number]` | list up to five earlier sessions of this chat and continue one (react with its number) |
+| `/compact` | summarize the session of this chat so later pings send less context |
+| `/log [lines]` | last log lines as a code block (default 20, max 100) |
+
+## How it works
+
+- **Triggers:** author in `OWNER_IDS` (never the account itself), channel
+  allowed, and a direct @-mention (`@everyone`, `@here` and role pings do
+  not count), a reply to one of the account's messages, or a 1:1 DM.
+- **Sessions:** every chat (DM, group, server channel) has its own Claude
+  session that survives restarts. A new session starts with the last
+  `HISTORY_START` messages; follow-up pings only send new messages. Claude
+  Code compacts the context automatically when it gets close to the limit.
+- **Tools:** `WebSearch` and `WebFetch` (no private or local addresses),
+  plus `load_older_messages`, `view_images` and `load_messages_around` with
+  hard limits in code. All other Claude Code tools, claude.ai connectors (including past-chat
+  search), memory and `CLAUDE.md` files are disabled, so the bot never sees
+  other chats of the Claude account.
+- **Replies:** Discord-compatible Markdown, sent as a reply without ping and
+  split into at most three messages. Anything that is not an AI reply
+  (limits, errors) is an English block quote with a ⏳ or ⚠️ reaction.
+- **Can't post:** before asking Claude, the bot checks whether it may post
+  in the channel. If not, it reacts with ⚠️ where possible, spends no usage
+  and sends the message and the reason to the owner by DM. A finished reply
+  that cannot be posted is delivered the same way.
+- **Cleanup:** sessions not used for `SESSION_RETENTION_DAYS` are deleted on
+  start and then daily.
