@@ -21,3 +21,4 @@ Dockerfile
 .dockerignore
 CLAUDE.md
 .github
+requirements.in

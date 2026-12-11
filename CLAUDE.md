@@ -56,8 +56,9 @@ Avoid top-level names that an installed dependency also uses.
 ## Conventions
 
 - Python 3.12, type hints, PEP 8 with max line length 99.
-- No pyproject.toml, uv, tests or mypy. `requirements.txt` is a lockfile
-  from `pip freeze` (see "Regenerating requirements.txt" below).
+- No pyproject.toml, uv, tests or mypy. Direct dependencies live in
+  `requirements.in`; `requirements.txt` is the lockfile generated from it
+  with `pip-compile` (see "Updating dependencies" below).
 - Code, comments, README and every message the bot sends are English.
 - Few comments: only where the reason is not obvious. No separator lines.
 - Anything the bot sends that is not an AI reply is a block quote via
@@ -116,24 +117,25 @@ with dummy config and calls cogs/commands with stub Discord objects
 (`types.SimpleNamespace`) and a stubbed `ClaudeService._run` or
 `ClaudeSDKClient`, then mount it into the container with `-v`.
 
-## Regenerating requirements.txt
+## Updating dependencies
 
-`requirements.txt` works as a lockfile: every package including
-sub-dependencies, pinned exactly. Regenerate it in a fresh environment,
-ideally the same image as in production:
+Add or remove direct dependencies in `requirements.in`, then regenerate
+the lockfile. `pip-compile` keeps the existing pins where possible; add
+`--upgrade` to move everything to the newest compatible versions:
 
 ```bash
-docker run --rm -v "$PWD":/out python:3.12-slim sh -c "pip install -q --root-user-action=ignore discord.py-self claude-agent-sdk python-dotenv Pillow && pip freeze > /out/requirements.txt"
+docker run --rm -v "$PWD":/w -w /w python:3.12-slim sh -c "pip install -q --root-user-action=ignore pip-tools && pip-compile --strip-extras --output-file=requirements.txt requirements.in"
 ```
 
-Then rebuild the image and test briefly. The Claude Code CLI version is
-tied to the `claude-agent-sdk` version.
+Keep the header `pip-compile` writes: Dependabot uses it to resolve
+sub-dependencies together instead of bumping single pins. Then rebuild the
+image and test briefly. The Claude Code CLI version is tied to the
+`claude-agent-sdk` version.
 
-Dependabot opens one grouped pull request per quarter. Pins it bumps one by
-one can conflict; if the CI build fails, regenerate the file as above on
-that branch. A new `claude-agent-sdk` brings a new CLI: CI only proves it
-starts, so after deploying check a reply and `/usage` (the 5-hour and
-weekly numbers come from an undocumented CLI field).
+Dependabot opens one grouped pull request per quarter and CI checks it. A
+new `claude-agent-sdk` brings a new CLI: CI only proves it starts, so after
+deploying check a reply and `/usage` (the 5-hour and weekly numbers come
+from an undocumented CLI field).
 
 ## Git
 
