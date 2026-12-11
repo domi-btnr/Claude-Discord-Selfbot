@@ -79,7 +79,9 @@ Avoid top-level names that an installed dependency also uses.
 ## Checking changes
 
 Python 3.12 may not be installed locally; use Docker. Nothing below
-connects to Discord or Claude.
+connects to Discord or Claude. The same checks run in CI
+(`.github/workflows/ci.yml`) on every pull request, on GitHub-hosted
+runners without secrets.
 
 ```bash
 docker compose build -q
@@ -126,6 +128,12 @@ docker run --rm -v "$PWD":/out python:3.12-slim sh -c "pip install -q --root-use
 
 Then rebuild the image and test briefly. The Claude Code CLI version is
 tied to the `claude-agent-sdk` version.
+
+Dependabot opens one grouped pull request per quarter. Pins it bumps one by
+one can conflict; if the CI build fails, regenerate the file as above on
+that branch. A new `claude-agent-sdk` brings a new CLI: CI only proves it
+starts, so after deploying check a reply and `/usage` (the 5-hour and
+weekly numbers come from an undocumented CLI field).
 
 ## Git
 

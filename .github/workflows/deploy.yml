@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
 
       - name: Build Image
-        run: docker compose build
+        run: docker compose build --pull
 
       # Tokens are Actions secrets, everything else Actions variables.
       # Unset ones are removed, so they fall back to the code defaults.

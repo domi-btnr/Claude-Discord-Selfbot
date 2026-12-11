@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build Image
+        run: docker build --pull -t claude-discord-selfbot:ci .
+
+      - name: Lint
+        run: |
+          docker run --rm --read-only --tmpfs /tmp -v "$PWD":/lint:ro \
+            claude-discord-selfbot:ci sh -c '
+              pip install -q --target /tmp/t pyflakes pycodestyle &&
+              cd /lint &&
+              PYTHONPATH=/tmp/t python -m pyflakes main.py core claude cogs commands history utils &&
+              PYTHONPATH=/tmp/t python -m pycodestyle --max-line-length=99 \
+                main.py core claude cogs commands history utils'
+
+      - name: Load Config, Cogs and Commands
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            -e DISCORD_USER_TOKEN=dummy-token-value \
+            -e CLAUDE_CODE_OAUTH_TOKEN=dummy-token-value \
+            -e OWNER_IDS=1 \
+            claude-discord-selfbot:ci python -c '
+          import asyncio
+          from commands.base import load_commands
+          from core.bot import DiscordClaudeBot, extension_names
+          from core.config import load_config
+          from core.logs import setup_logging
+
+          async def main():
+              bot = DiscordClaudeBot(load_config(), setup_logging("WARNING", []))
+              for extension in extension_names():
+                  await bot.load_extension(extension)
+              assert {"Commands", "Housekeeping", "Responder"} <= set(bot.cogs), bot.cogs
+              print("cogs:", sorted(bot.cogs))
+              print("commands:", sorted(load_commands()))
+              await bot.close()
+
+          asyncio.run(main())
+          '
+
+      - name: Check Claude CLI
+        run: |
+          docker run --rm --network none claude-discord-selfbot:ci python -c '
+          import pathlib, subprocess, claude_agent_sdk
+
+          cli = pathlib.Path(claude_agent_sdk.__file__).parent / "_bundled" / "claude"
+          subprocess.run([str(cli), "--version"], check=True)
+          '
