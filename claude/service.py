@@ -42,6 +42,7 @@ log = logging.getLogger(__name__)
 
 # The only built-in Claude Code tools enabled. Bash, Read, Write etc. stay off.
 WEB_TOOLS = ["WebSearch", "WebFetch"]
+MAX_CLI_LINE_BYTES = 64 * 1024 * 1024
 
 
 class QuotaExhaustedError(Exception):
@@ -255,6 +256,9 @@ class ClaudeService:
                 "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
             },
             "stderr": lambda line: log.debug("claude-cli: %s", line.rstrip()),
+            # Tool results with images arrive as one JSON line; the default
+            # limit of 1 MB is too small for several images.
+            "max_buffer_size": MAX_CLI_LINE_BYTES,
         }
         return ClaudeAgentOptions(**(values | overrides))
 

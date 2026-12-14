@@ -253,7 +253,8 @@ class InfoTools:
         ):
             if asset is None:
                 continue
-            prepared = await self._chat.load_image(asset.with_static_format("png").url)
+            url = asset.with_static_format("png").with_size(512).url
+            prepared = await self._chat.load_image(url)
             if prepared is not None:
                 content.append(image_content(prepared))
         return {"content": content}
