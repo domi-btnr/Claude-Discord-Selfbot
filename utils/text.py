@@ -10,6 +10,9 @@ ROLE_MENTION_RE = re.compile(r"<@&(\d+)>")
 CHANNEL_MENTION_RE = re.compile(r"<#(\d+)>")
 CUSTOM_EMOJI_RE = re.compile(r"<a?:(\w+):\d+>")
 TIMESTAMP_RE = re.compile(r"<t:(-?\d+)(?::[tTdDfFsSR])?>")
+CHANNEL_LINK_RE = re.compile(
+    r"https?://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/channels/(?:\d+|@me)/(\d+)"
+)
 MESSAGE_LINK_RE = re.compile(
     r"https?://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/channels/(?:\d+|@me)/(\d+)/(\d+)"
 )
@@ -70,6 +73,14 @@ def find_linked_message_ids(text: str, channel_id: int) -> set[int]:
         for link_channel, message_id in MESSAGE_LINK_RE.findall(text)
         if int(link_channel) == channel_id
     }
+
+
+def find_external_channels(text: str, channel_id: int) -> set[int]:
+    """Other chats a text points to: channel/message links and #channel mentions."""
+    found = {int(c) for c in CHANNEL_LINK_RE.findall(text)}
+    found |= {int(c) for c in CHANNEL_MENTION_RE.findall(text)}
+    found.discard(channel_id)
+    return found
 
 
 def find_external_links(text: str, channel_id: int) -> set[tuple[int, int]]:

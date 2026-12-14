@@ -30,6 +30,7 @@ services:
       - /tmp:size=64m,mode=1777
     volumes:
       - claude-data:/home/app/.claude
+      - claude-files:/home/app/files
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -50,3 +51,5 @@ volumes:
   claude-data:
     # Fixed name, so the sessions do not depend on the checkout folder.
     name: claude-discord-selfbot-data
+  claude-files:
+    name: claude-discord-selfbot-files

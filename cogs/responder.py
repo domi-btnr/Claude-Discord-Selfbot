@@ -95,7 +95,7 @@ class Responder(commands.Cog):
         # Only people who wrote in the loaded chat can be pinged, never the account.
         people = self.bot.cache.channel(message.channel.id).author_ids() - {me.id if me else 0}
         try:
-            await send_reply(message, parts, reply_pings(text, people))
+            await send_reply(message, parts, reply_pings(text, people), reply.files)
         except discord.HTTPException as exc:
             log.warning("Could not post the reply to %s: %s", message.id, exc)
             # The reply is already paid for, so deliver it by DM instead.

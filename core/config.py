@@ -30,6 +30,8 @@ class Config:
     log_level: str
     claude_workdir: Path
     state_file: Path
+    # Per-chat file folders; outside ~/.claude, which Claude Code protects.
+    files_dir: Path
     max_turns: int
     request_timeout: int
     max_parallel: int
@@ -134,6 +136,9 @@ def load_config() -> Config:
         log_level=log_level,
         claude_workdir=workdir.expanduser().resolve(),
         state_file=claude_dir.expanduser().resolve() / "discord-selfbot-sessions.json",
+        files_dir=Path(_get("FILES_DIR", str(Path.home() / "claude-discord-selfbot-files")))
+        .expanduser()
+        .resolve(),
         max_turns=_get_int("CLAUDE_MAX_TURNS", 15),
         request_timeout=_get_int("CLAUDE_TIMEOUT_SECONDS", 300),
         max_parallel=_get_int("CLAUDE_MAX_PARALLEL", 2, maximum=10),

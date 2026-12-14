@@ -9,6 +9,7 @@ import discord
 from utils.images import is_image
 from utils.text import (
     display_name,
+    find_external_channels,
     find_external_links,
     find_linked_message_ids,
     human_size,
@@ -67,6 +68,8 @@ class FormattedMessage:
     linked_ids: frozenset[int]
     # Links into other chats; only from Owner messages (see read_linked_message).
     external_links: frozenset[tuple[int, int]] = frozenset()
+    # Other chats an Owner linked or mentioned (see chat_files).
+    external_channels: frozenset[int] = frozenset()
 
     @property
     def referenced_ids(self) -> set[int]:
@@ -129,6 +132,11 @@ class MessageFormatter:
             ),
             external_links=frozenset(
                 find_external_links(message.content or "", message.channel.id)
+                if message.author.id in self._owner_ids
+                else ()
+            ),
+            external_channels=frozenset(
+                find_external_channels(message.content or "", message.channel.id)
                 if message.author.id in self._owner_ids
                 else ()
             ),

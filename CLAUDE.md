@@ -18,12 +18,22 @@ and behavior; this file covers what to keep in mind when changing the code.
   environment to the CLI.
 - Claude runs locked down: `setting_sources=[]` (no settings, no CLAUDE.md),
   `strict_mcp_config`, `permission_mode="dontAsk"`, `max_turns` limited. The
-  only built-in tools are `WebSearch` and `WebFetch`; everything else comes
-  from the in-process MCP server in `claude/tools.py` with hard limits in
-  code. Do not enable Bash, Read, Write etc.
+  only built-in tools are `WebSearch`, `WebFetch`, `Read`, `Write` and
+  `Edit`; everything else comes from the in-process MCP server in
+  `claude/tools.py` with hard limits in code. Do not enable Bash, Glob etc.
+- The file tools only work inside the chat's own folder
+  (`$FILES_DIR/<channel id>`, `claude/filebox.py`). It must stay outside
+  `~/.claude`: Claude Code treats writes there as protected and denies them.
+  The allow rules and the `ChatFolder.hook` both limit them to it; keep
+  both, otherwise Claude could read e.g. `/proc/self/environ` with the
+  OAuth token or another chat's files. Files are deleted after
+  `FILE_RETENTION_HOURS` unused (hourly cleanup, 500 MB cap overall).
 - `WebFetch` runs inside the container, so `claude/webguard.py` denies
   URLs that resolve to private, loopback or link-local addresses. Keep the
-  hook in `_options`. Image downloads only go to Discord's CDN/media proxy.
+  hook in `_options`. `download_file` (`claude/downloads.py`) follows the
+  same rule: every redirect is checked and its resolver drops private
+  addresses at connect time. Image downloads only go to Discord's
+  CDN/media proxy.
 - The bot is isolated from the rest of the Claude account: claude.ai
   connectors (incl. past-chat search), auto/org memory and CLAUDE.md files
   are switched off via environment variables in `ClaudeService._options`.
@@ -41,8 +51,10 @@ and behavior; this file covers what to keep in mind when changing the code.
   are wrapped in `<…>`.
 - Replies may only ping users who wrote in the loaded chat (`reply_pings`),
   never roles, `@everyone` or `@here`.
-- Cross-chat reads (`read_linked_message`) only follow links an owner
-  posted, so other people cannot pull in other chats.
+- Cross-chat reads (`read_linked_message`, `read_files` with a link,
+  `chat_files`) only reach chats an owner linked or mentioned in the
+  current chat, or the triggering owner's own DM, so other people cannot
+  pull in other chats.
 - Respect Discord rate limits: history requests go through the lock in
   `MessageCache`, never in parallel.
 - Do not connect to Discord or start the bot with real tokens yourself; the

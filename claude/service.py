@@ -5,7 +5,8 @@ import logging
 import re
 import time
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import discord
@@ -36,11 +37,13 @@ from .sessions import (
     session_exists,
 )
 from .tools import ALLOWED_TOOL_NAMES, ChatTools
-from .webguard import HOOKS
+from .filebox import FILE_TOOLS, ChatFolder, cleanup_files
+from .webguard import WEB_FETCH_HOOK
 
 log = logging.getLogger(__name__)
 
-# The only built-in Claude Code tools enabled. Bash, Read, Write etc. stay off.
+# The only built-in Claude Code tools enabled. Bash etc. stay off; the file
+# tools only work inside the chat's own folder (see filebox.py).
 WEB_TOOLS = ["WebSearch", "WebFetch"]
 MAX_CLI_LINE_BYTES = 64 * 1024 * 1024
 
@@ -78,6 +81,8 @@ class Reply:
     text: str
     # Short info shown below the reply, e.g. that a new session started.
     notice: str | None = None
+    # Files Claude attached with send_file.
+    files: list[Path] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -154,8 +159,10 @@ class ClaudeService:
             )
         session.newest_id = trigger.id
 
+        folder = ChatFolder(self._config.files_dir, channel_id)
+        await asyncio.to_thread(folder.ensure)
         tools = ChatTools(
-            self._config, self._client, self._cache, channel, session, loaded, trigger
+            self._config, self._client, self._cache, channel, session, loaded, trigger, folder
         )
         # On failure the saved state stays as it was, so the next ping sends
         # these messages again and the session itself is kept.
@@ -164,7 +171,7 @@ class ClaudeService:
         session.last_used = time.time()
         channels.current = session
         await self.save()
-        return Reply(text, notice)
+        return Reply(text, notice, tools.outgoing)
 
     async def _usable_session(
         self, channels: ChannelSessions
@@ -266,11 +273,13 @@ class ClaudeService:
         self, prompt: str, session: SessionState, tools: ChatTools, channel_id: int
     ) -> tuple[str, str]:
         options = self._options(
-            system_prompt=prompts.system_prompt(display_name(self._client.user)),
-            tools=WEB_TOOLS,
-            allowed_tools=[*WEB_TOOLS, *ALLOWED_TOOL_NAMES],
+            system_prompt=prompts.system_prompt(
+                display_name(self._client.user), tools.folder.path
+            ),
+            tools=[*WEB_TOOLS, *FILE_TOOLS],
+            allowed_tools=[*WEB_TOOLS, *tools.folder.allow_rules(), *ALLOWED_TOOL_NAMES],
             mcp_servers={"discord": tools.server()},
-            hooks=HOOKS,
+            hooks={"PreToolUse": [WEB_FETCH_HOOK, tools.folder.hook()]},
             max_turns=self._config.max_turns,
             resume=session.session_id,
         )
@@ -340,7 +349,10 @@ class ClaudeService:
         if session is None or not session.session_id:
             raise NoSessionError
         options = self._options(
-            system_prompt=prompts.system_prompt(display_name(self._client.user)),
+            system_prompt=prompts.system_prompt(
+                display_name(self._client.user),
+                ChatFolder(self._config.files_dir, channel_id).path,
+            ),
             max_turns=1,
             resume=session.session_id,
         )
@@ -439,6 +451,9 @@ class ClaudeService:
         rejected = [i for i, _ in self.rate_limits.values() if i.status == "rejected"]
         resets_at = max((i.resets_at or 0 for i in rejected), default=0)
         return QuotaExhaustedError(reason, resets_at or None)
+
+    async def cleanup_files(self) -> int:
+        return await asyncio.to_thread(cleanup_files, self._config.files_dir)
 
     async def cleanup_sessions(self) -> int:
         deleted = await asyncio.to_thread(

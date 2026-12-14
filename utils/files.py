@@ -69,6 +69,17 @@ def _pdf(raw: bytes) -> str | None:
     return "\n".join(parts)
 
 
+def pdf_page_count(raw: bytes) -> int | None:
+    """Pages of a readable PDF; None if it is broken or password-protected."""
+    try:
+        reader = PdfReader(io.BytesIO(raw))
+        if reader.is_encrypted and not reader.decrypt(""):
+            return None
+        return len(reader.pages)
+    except Exception:  # pypdf raises many different errors on broken files
+        return None
+
+
 def extract_text(raw: bytes, kind: str, limit: int = MAX_FILE_CHARS) -> str | None:
     """The file's text, shortened to ``limit``; None if it cannot be read."""
     try:

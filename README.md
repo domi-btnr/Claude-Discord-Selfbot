@@ -31,6 +31,7 @@ Copy `.env.example` to `.env` and fill it in:
 | `CLAUDE_MAX_TURNS` | optional, agent turns per ping (default 15, each web search or fetch is one) |
 | `CLAUDE_TIMEOUT_SECONDS` | optional, abort a request after this time (default 300) |
 | `CLAUDE_MAX_PARALLEL` | optional, Claude requests at the same time across all chats (default 2, each needs about 200–400 MB RAM) |
+| `FILES_DIR` | optional, folder for the per-chat files when running locally (default `~/claude-discord-selfbot-files`, set by the Dockerfile in Docker) |
 | `CLAUDE_WORKDIR` | optional, working directory for Claude sessions when running locally (set by the Dockerfile in Docker) |
 
 > [!IMPORTANT]
@@ -82,7 +83,8 @@ Create `.env` next to `docker-compose.yml`, then:
 docker compose up -d --build
 ```
 
-Sessions live in the volume `claude-discord-selfbot-data`. The container is
+Sessions live in the volume `claude-discord-selfbot-data`, the per-chat
+files in `claude-discord-selfbot-files`. The container is
 limited to 1 GB RAM; lower `CLAUDE_MAX_PARALLEL` on small hosts.
 
 ### Deploying with GitHub Actions
@@ -132,11 +134,20 @@ unknown commands are ignored and only logged.
   `HISTORY_START` messages; follow-up pings only send new messages. Claude
   Code compacts the context automatically when it gets close to the limit.
 - **Tools:** `WebSearch` and `WebFetch` (no private or local addresses),
+  `Read`, `Write` and `Edit` only inside the chat's own file folder,
   plus Discord tools with hard limits in code:
   - chat: `load_older_messages`, `load_messages_around`, `view_images`,
-    `read_files` (PDF and text/code attachments), `message_details` (exact
-    times, stickers, emojis, files, reactions) and `read_linked_message`
-    (message links into other chats, only if an owner posted them)
+    `read_files` (saves attachments of any type in the chat's folder and
+    returns the text of PDF and text/code files; `Read` opens any saved
+    file, PDF pages up to 10 MB when tables, images or layout matter),
+    `send_file` (attaches a file from the folder, e.g. a Markdown summary
+    Claude wrote, to the reply), `download_file` (saves a file from a
+    public URL, e.g. a data sheet found while researching, max 25 MB),
+    `chat_files` (lists or copies files from
+    another chat's folder: the owner's DM with the account, or a chat an
+    owner linked or mentioned), `message_details` (exact times, stickers,
+    emojis, files, reactions) and `read_linked_message` (message links
+    into other chats, only if an owner posted them)
   - info: `user_profile` (public profile incl. bio, connections, badges,
     colours, decorations) and `server_info` (overview, emojis, roles,
     channels; any server via invite link)
@@ -160,4 +171,5 @@ unknown commands are ignored and only logged.
   and sends the message and the reason to the owner by DM. A finished reply
   that cannot be posted is delivered the same way.
 - **Cleanup:** sessions not used for `SESSION_RETENTION_DAYS` are deleted on
-  start and then daily.
+  start and then daily. Files in the chat folders unused for 6 hours are
+  deleted hourly.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from pathlib import Path
 
 import discord
 
@@ -63,11 +64,17 @@ async def send_reply(
     message: discord.Message,
     parts: list[str],
     pings: discord.AllowedMentions = NO_PINGS,
+    files: list[Path] | None = None,
 ) -> discord.Message:
-    """First part as a reply without pinging the author, the rest right after it."""
+    """First part as a reply without pinging the author (with any files), the
+    rest right after it."""
     first, *rest = [with_previews(part) for part in parts]
     sent = await message.reply(
-        first[0], mention_author=False, allowed_mentions=pings, suppress_embeds=first[1]
+        first[0],
+        mention_author=False,
+        allowed_mentions=pings,
+        suppress_embeds=first[1],
+        files=[discord.File(path, filename=path.name) for path in files or []],
     )
     for text, suppress in rest:
         await message.channel.send(text, allowed_mentions=pings, suppress_embeds=suppress)

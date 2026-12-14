@@ -21,7 +21,7 @@ from claude_agent_sdk import HookMatcher
 log = logging.getLogger(__name__)
 
 
-async def _blocked_reason(url: str) -> str | None:
+async def blocked_reason(url: str) -> str | None:
     parts = urlsplit(url.strip())
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return "only public http(s) URLs can be fetched"
@@ -42,7 +42,7 @@ async def guard_web_fetch(
     input_data: dict[str, Any], tool_use_id: str | None, context: Any
 ) -> dict[str, Any]:
     url = str(input_data.get("tool_input", {}).get("url", ""))
-    reason = await _blocked_reason(url)
+    reason = await blocked_reason(url)
     if reason is None:
         return {}
     log.warning("Blocked WebFetch: %s", reason)
@@ -55,4 +55,4 @@ async def guard_web_fetch(
     }
 
 
-HOOKS = {"PreToolUse": [HookMatcher(matcher="WebFetch", hooks=[guard_web_fetch])]}
+WEB_FETCH_HOOK = HookMatcher(matcher="WebFetch", hooks=[guard_web_fetch])

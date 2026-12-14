@@ -63,6 +63,9 @@ class ChannelCache:
     def external_links(self) -> set[tuple[int, int]]:
         return {link for message in self._messages.values() for link in message.external_links}
 
+    def external_channels(self) -> set[int]:
+        return {c for message in self._messages.values() for c in message.external_channels}
+
     def before(self, message_id: int, count: int) -> list[FormattedMessage]:
         ids = [i for i in sorted(self._messages) if i < message_id][-count:]
         return [self._messages[i] for i in ids]

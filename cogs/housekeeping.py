@@ -1,4 +1,4 @@
-"""Keeps the message cache in sync and deletes old Claude sessions."""
+"""Keeps the message cache in sync and deletes old Claude sessions and files."""
 
 from __future__ import annotations
 
@@ -20,9 +20,11 @@ class Housekeeping(commands.Cog):
 
     async def cog_load(self) -> None:
         self.cleanup_sessions.start()
+        self.cleanup_files.start()
 
     async def cog_unload(self) -> None:
         self.cleanup_sessions.cancel()
+        self.cleanup_files.cancel()
 
     @commands.Cog.listener()
     async def on_raw_message_edit(self, payload: discord.RawMessageUpdateEvent) -> None:
@@ -46,6 +48,16 @@ class Housekeeping(commands.Cog):
             log.exception("Session cleanup failed")
         else:
             log.info("Session cleanup: %d old session(s) deleted", deleted)
+
+    @tasks.loop(hours=1)
+    async def cleanup_files(self) -> None:
+        try:
+            deleted = await self.bot.claude.cleanup_files()
+        except Exception:
+            log.exception("File cleanup failed")
+        else:
+            if deleted:
+                log.info("File cleanup: %d old file(s) deleted", deleted)
 
 
 async def setup(bot: DiscordClaudeBot) -> None:
