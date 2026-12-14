@@ -16,10 +16,6 @@ WINDOW_LABELS = {
 }
 
 
-def _requests(count: int) -> str:
-    return f"{count} request" if count == 1 else f"{count} requests"
-
-
 async def run(ctx: Context) -> None:
     claude = ctx.bot.claude
     lines = ["### Claude usage"]
@@ -41,17 +37,15 @@ async def run(ctx: Context) -> None:
     if not claude.rate_limits:
         lines.append("No plan usage yet, Claude reports it with each request.")
 
-    chat = claude.spend_by_channel.get(ctx.message.channel.id)
-    total = claude.spend_total
-    if chat is not None:
-        lines.append(f"This chat: ${chat.usd:.2f} ({_requests(chat.requests)})")
-    lines.append(f"Since start: ${total.usd:.2f} ({_requests(total.requests)})")
+    session = claude.current_session(ctx.message.channel.id)
+    if session is not None and session.cost_usd:
+        lines.append(f"This chat: ${session.cost_usd:.2f}")
+    lines.append(f"Since start: ${claude.spend_total:.2f}")
 
-    footer = "Cost is an estimate at API prices, your plan is not billed per request."
     if newest:
         minutes = int((time.time() - newest) // 60)
-        footer = f"Limits as of the last request, {minutes} min ago. {footer}"
-    lines.append(f"-# {footer}")
+        lines.append(f"-# Limits as of the last request, {minutes} min ago.")
+    lines.append("-# Cost is an estimate at API prices, your plan is not billed per request.")
     await send_system(ctx.message, "\n".join(lines))
 
 
@@ -63,7 +57,8 @@ COMMAND = BotCommand(
 Shows the plan limits (5-hour window, weekly) as reported with the last \
 request. Claude only reports them alongside a request, so right after a \
 restart there is nothing to show yet.
-Also shows the estimated cost of this chat and since the start. That is \
+Also shows the estimated cost of this chat's current session (kept across \
+restarts) and of all requests since the bot started. That is \
 what the requests would cost at API prices; your plan is not billed per \
 request.""",
     run=run,

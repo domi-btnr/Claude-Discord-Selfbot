@@ -65,18 +65,6 @@ class ModelUnavailableError(Exception):
 
 
 @dataclass(slots=True)
-class Spend:
-    """Estimated cost at API prices; the plan itself is not billed per request."""
-
-    requests: int = 0
-    usd: float = 0.0
-
-    def add(self, usd: float | None) -> None:
-        self.requests += 1
-        self.usd += usd or 0.0
-
-
-@dataclass(slots=True)
 class Reply:
     text: str
     # Short info shown below the reply, e.g. that a new session started.
@@ -115,8 +103,9 @@ class ClaudeService:
         self._slots = asyncio.Semaphore(config.max_parallel)
         # Plan usage per limit window, as last reported with a request.
         self.rate_limits: dict[str, tuple[RateLimitInfo, float]] = {}
-        self.spend_by_channel: dict[int, Spend] = {}
-        self.spend_total = Spend()
+        # Estimated cost at API prices since the bot started; the cost per
+        # session is in SessionState. The plan is not billed per request.
+        self.spend_total = 0.0
         # Can be switched at runtime with /model; the config value is the default.
         self.model = config.claude_model
         config.claude_workdir.mkdir(parents=True, exist_ok=True)
@@ -317,7 +306,7 @@ class ClaudeService:
 
         if result is None:
             raise RuntimeError("Claude finished without a result message")
-        self._record_spend(channel_id, result.total_cost_usd)
+        self._record_spend(session, result.total_cost_usd)
         if result.is_error:
             if result.api_error_status == 429:
                 raise self._quota_error("usage limit (429)")
@@ -378,7 +367,7 @@ class ClaudeService:
             raise
 
         if result is not None:
-            self._record_spend(channel_id, result.total_cost_usd)
+            self._record_spend(session, result.total_cost_usd)
             if result.api_error_status == 429:
                 raise self._quota_error("usage limit (429)")
             if result.session_id:
@@ -391,9 +380,8 @@ class ClaudeService:
         log.info("Compacted session in %s: %s", channel_id, metadata)
         return CompactResult(metadata.get("pre_tokens"), metadata.get("post_tokens"))
 
-    def _record_spend(self, channel_id: int, usd: float | None) -> None:
-        self.spend_by_channel.setdefault(channel_id, Spend()).add(usd)
-        self.spend_total.add(usd)
+    def _record_spend(self, session: SessionState, usd: float | None) -> None:
+        self.spend_total += session.add_cost(usd, resumed=bool(session.session_id))
 
     def _check_model_error(self, result: str | None, errors: list[str] | None) -> None:
         # e.g. "Claude Opus is not available with the Claude Pro plan"

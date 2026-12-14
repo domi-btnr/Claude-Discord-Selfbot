@@ -115,7 +115,7 @@ unknown commands are ignored and only logged.
 | Command | Description |
 | --- | --- |
 | `/help [command]` | list of commands, or details for one, e.g. `/help model` |
-| `/usage` | plan usage per limit window (5-hour, weekly) as reported with the last request, plus the estimated cost of this chat and since start |
+| `/usage` | plan usage per limit window (5-hour, weekly) as reported with the last request, plus the estimated cost of the chat's current session (kept across restarts) and since start |
 | `/model [name]` | show the current model, or switch it until the next restart (`sonnet`, `opus`, `haiku`, `fable`, `best`, `default` or a full model ID) |
 | `/reset` | end the session of this chat, the next ping starts fresh |
 | `/resume [number]` | list up to five earlier sessions of this chat and continue one (react with its number) |

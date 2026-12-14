@@ -37,6 +37,8 @@ class SessionState:
     shown_ids: set[int] = field(default_factory=set)
     # Reply references and message links that load_messages_around accepts.
     referenced_ids: set[int] = field(default_factory=set)
+    # Estimated cost of the whole session at API prices.
+    cost_usd: float = 0.0
 
     def register(self, messages: list[FormattedMessage], in_history: bool = True) -> None:
         for message in messages:
@@ -44,6 +46,23 @@ class SessionState:
             self.referenced_ids |= message.referenced_ids
             if in_history:
                 self.seen_ids.add(message.id)
+
+    def add_cost(self, reported_usd: float | None, resumed: bool) -> float:
+        """Take a result's total_cost_usd and return what this request added.
+
+        A resumed session reports the running total its transcript saved, so
+        the first result already includes the earlier requests. If the total
+        is lower than what is stored, the transcript had no saved total and
+        the value only covers this request.
+        """
+        reported = reported_usd or 0.0
+        if resumed and reported >= self.cost_usd:
+            added = reported - self.cost_usd
+            self.cost_usd = reported
+        else:
+            added = reported
+            self.cost_usd += reported
+        return added
 
     def age_days(self) -> float:
         return (time.time() - self.created_at) / 86400
@@ -70,6 +89,7 @@ class SessionState:
             "seen_ids": newest(self.seen_ids),
             "shown_ids": newest(self.shown_ids),
             "referenced_ids": newest(self.referenced_ids),
+            "cost_usd": self.cost_usd,
         }
 
     @classmethod
@@ -85,6 +105,7 @@ class SessionState:
             seen_ids=set(data.get("seen_ids", [])),
             shown_ids=set(data.get("shown_ids", [])),
             referenced_ids=set(data.get("referenced_ids", [])),
+            cost_usd=float(data.get("cost_usd") or 0),
         )
 
 
