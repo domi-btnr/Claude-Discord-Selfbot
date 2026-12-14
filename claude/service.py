@@ -153,7 +153,9 @@ class ClaudeService:
             )
         session.newest_id = trigger.id
 
-        tools = ChatTools(self._config, self._client, self._cache, channel, session, loaded)
+        tools = ChatTools(
+            self._config, self._client, self._cache, channel, session, loaded, trigger
+        )
         # On failure the saved state stays as it was, so the next ping sends
         # these messages again and the session itself is kept.
         text, session_id = await self._run(prompt, session, tools, channel_id)
@@ -312,12 +314,16 @@ class ClaudeService:
                 f"errors={result.errors}"
             )
         log.info(
-            "Claude done in %.1fs: %d turns, %d messages loaded, %d images, %d excerpts",
+            "Claude done in %.1fs: %d turns, %d messages loaded, %d images, %d files, "
+            "%d excerpts, %d lookups, %d changes",
             result.duration_ms / 1000,
             result.num_turns,
             tools.loaded,
             tools.images,
+            tools.files,
             tools.around_calls,
+            tools.info.lookups,
+            tools.manage.changes,
         )
         reply = (result.result or last_text).strip()
         if not reply:

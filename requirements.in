@@ -1,4 +1,5 @@
 claude-agent-sdk
 discord.py-self
 Pillow
+pypdf
 python-dotenv

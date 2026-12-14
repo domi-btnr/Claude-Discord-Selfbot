@@ -35,8 +35,9 @@ def resolve_content(message: discord.Message, client: discord.Client) -> str:
         return f"@{role.name}" if role else "@unknown-role"
 
     def channel_name(match: re.Match[str]) -> str:
-        name = getattr(client.get_channel(int(match.group(1))), "name", None)
-        return f"#{name}" if name else "#unknown-channel"
+        channel_id = match.group(1)
+        name = getattr(client.get_channel(int(channel_id)), "name", None) or "unknown-channel"
+        return f"#{name} ({channel_id})"
 
     def timestamp(match: re.Match[str]) -> str:
         try:
@@ -68,6 +69,15 @@ def find_linked_message_ids(text: str, channel_id: int) -> set[int]:
         int(message_id)
         for link_channel, message_id in MESSAGE_LINK_RE.findall(text)
         if int(link_channel) == channel_id
+    }
+
+
+def find_external_links(text: str, channel_id: int) -> set[tuple[int, int]]:
+    """(channel ID, message ID) of message links into other channels."""
+    return {
+        (int(link_channel), int(message_id))
+        for link_channel, message_id in MESSAGE_LINK_RE.findall(text)
+        if int(link_channel) != channel_id
     }
 
 

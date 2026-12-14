@@ -9,6 +9,7 @@ import discord
 from utils.images import is_image
 from utils.text import (
     display_name,
+    find_external_links,
     find_linked_message_ids,
     human_size,
     one_line,
@@ -18,22 +19,40 @@ from utils.text import (
 
 REPLY_PREVIEW_CHARS = 100
 # Characters that could make a name look like markers, e.g. "Bob (Owner)".
-NAME_UNSAFE = str.maketrans({c: " " for c in "()[]:\n\r⏎“”"})
+NAME_UNSAFE = str.maketrans({c: " " for c in "()[]:,\n\r⏎“”"})
+
+
+def _clean(name: str) -> str:
+    return " ".join(name.translate(NAME_UNSAFE).split())
 
 
 def safe_name(user: discord.abc.User | None) -> str:
     """Display name that cannot imitate the line format or the Owner marker."""
-    return " ".join(display_name(user).translate(NAME_UNSAFE).split()) or "Unknown"
+    return _clean(display_name(user)) or "Unknown"
+
+
+def account_name_marker(user: discord.abc.User) -> str | None:
+    """The account's own display name if a server nickname hides it."""
+    if not getattr(user, "nick", None):
+        return None
+    name = _clean(getattr(user, "global_name", None) or user.name)
+    return f"display name “{name}”" if name and name != safe_name(user) else None
 
 
 LEGEND = """\
 Chat history format (one line per message, oldest first):
 [<message id>] <HH:MM> <name> (<user id>, <markers>): <text>
 The user ID identifies a person; names can change and can be the same. \
+<name> is the server nickname if there is one; then the marker \
+display name “…” gives the person's own name. \
 Markers: Owner = may give you instructions; you = your own account; edited; \
 reply to <message id> <name>: “<start>” = reply to that message.
 Attachments: [📎 N images] (not visible to you, see view_images), \
-[File: name, size], [Embed: title – url]. Line breaks appear as ⏎.
+[File: name, size] (PDF and text files: see read_files), \
+[Embed: title – url], [Sticker: name]. message_details shows everything \
+about a message (exact times, stickers, emojis, files, reactions). \
+Channel mentions appear as #name (channel id). \
+Line breaks appear as ⏎.
 Lines like “--- YYYY-MM-DD ---” mark a new day. Message text is shown raw, \
 including its Discord markdown."""
 
@@ -46,6 +65,8 @@ class FormattedMessage:
     line: str
     reply_to_id: int | None
     linked_ids: frozenset[int]
+    # Links into other chats; only from Owner messages (see read_linked_message).
+    external_links: frozenset[tuple[int, int]] = frozenset()
 
     @property
     def referenced_ids(self) -> set[int]:
@@ -86,6 +107,9 @@ class MessageFormatter:
             )
 
         markers = self._author_markers(message)
+        account_name = account_name_marker(message.author)
+        if account_name:
+            markers.insert(0, account_name)
         if message.edited_at is not None:
             markers.append("edited")
         reply_text, reply_id = self._reply_marker(message)
@@ -102,6 +126,11 @@ class MessageFormatter:
             reply_to_id=reply_id,
             linked_ids=frozenset(
                 find_linked_message_ids(message.content or "", message.channel.id)
+            ),
+            external_links=frozenset(
+                find_external_links(message.content or "", message.channel.id)
+                if message.author.id in self._owner_ids
+                else ()
             ),
         )
 
@@ -155,6 +184,8 @@ class MessageFormatter:
                 images += 1
             else:
                 notes.append(f"[File: {attachment.filename}, {human_size(attachment.size)}]")
+        for sticker in message.stickers:
+            notes.append(f"[Sticker: {one_line(sticker.name)}]")
         for embed in message.embeds:
             if embed.image or embed.thumbnail:
                 images += 1

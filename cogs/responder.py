@@ -10,7 +10,7 @@ from claude.service import ModelUnavailableError, QuotaExhaustedError
 from core.preflight import reply_blocker
 from core.triggers import is_addressed, is_owner_message, parse_command
 from utils.markdown import to_discord_markdown
-from utils.replies import notify_in_dm, react, send_reply, send_system
+from utils.replies import notify_in_dm, react, reply_pings, send_reply, send_system
 from utils.splitting import split_message
 from utils.text import format_reset
 
@@ -92,8 +92,10 @@ class Responder(commands.Cog):
         if reply.notice:
             text += f"\n-# {reply.notice}"
         parts = split_message(text)
+        # Only people who wrote in the loaded chat can be pinged, never the account.
+        people = self.bot.cache.channel(message.channel.id).author_ids() - {me.id if me else 0}
         try:
-            await send_reply(message, parts)
+            await send_reply(message, parts, reply_pings(text, people))
         except discord.HTTPException as exc:
             log.warning("Could not post the reply to %s: %s", message.id, exc)
             # The reply is already paid for, so deliver it by DM instead.

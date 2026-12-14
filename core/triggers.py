@@ -12,6 +12,7 @@ from history.cache import MessageCache
 
 COMMAND_RE = re.compile(r"^/(\w+)(?:\s+(.*))?$", re.DOTALL)
 CHAT_TYPES = (discord.MessageType.default, discord.MessageType.reply)
+LEADING_MENTIONS_RE = re.compile(r"^(?:\s*<@!?\d+>)*\s*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,8 +30,15 @@ def is_owner_message(message: discord.Message, config: Config, me_id: int) -> bo
     return message.type in CHAT_TYPES
 
 
+def is_silenced(message: discord.Message) -> bool:
+    """Starts with '!' (after leading mentions): a note for others, not for Claude."""
+    return LEADING_MENTIONS_RE.sub("", message.content or "", count=1).startswith("!")
+
+
 def is_addressed(message: discord.Message, me_id: int, cache: MessageCache) -> bool:
     """A 1:1 DM, a direct @-mention or a reply to one of the account's messages."""
+    if is_silenced(message):
+        return False
     if isinstance(message.channel, discord.DMChannel):
         return True
     # raw_mentions only holds real <@id> mentions from the text, so

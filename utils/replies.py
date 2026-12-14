@@ -1,25 +1,76 @@
 from __future__ import annotations
 
 import logging
+import re
 
 import discord
 
 from .markdown import system_message
 from .splitting import DISCORD_LIMIT
+from .text import USER_MENTION_RE
 
 log = logging.getLogger(__name__)
 
 NO_PINGS = discord.AllowedMentions.none()
+MAX_PINGS = 5
+
+# Emoji and sticker images are the only links that may show a preview.
+ASSET_URL_RE = re.compile(
+    r"https://(?:cdn|media)\.discordapp\.(?:com|net)/(?:emojis|stickers)/\d+\.\w+"
+    r"(?:\?[^\s<>()]*)?"
+)
+URL_RE = re.compile(r"(?<!<)https?://[^\s<>()\[\]]+")
+CODE_RE = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
+TRAILING = ".,!?;:'\"”"
 
 
-async def send_reply(message: discord.Message, parts: list[str]) -> discord.Message:
-    """First part as a reply without ping, the rest right after it."""
-    first, *rest = parts
-    sent = await message.reply(
-        first, mention_author=False, allowed_mentions=NO_PINGS, suppress_embeds=True
+def _wrap_links(text: str) -> str:
+    def wrap(match: re.Match[str]) -> str:
+        core = match.group(0).rstrip(TRAILING)
+        tail = match.group(0)[len(core):]
+        return match.group(0) if ASSET_URL_RE.fullmatch(core) else f"<{core}>{tail}"
+
+    return URL_RE.sub(wrap, text)
+
+
+def with_previews(part: str) -> tuple[str, bool]:
+    """(text, suppress_embeds): emoji/sticker image links keep their preview.
+
+    Every other link of such a message gets <…>, which hides its preview
+    while the message itself allows embeds.
+    """
+    if not ASSET_URL_RE.search(part):
+        return part, True
+    pieces: list[str] = []
+    position = 0
+    for code in CODE_RE.finditer(part):
+        pieces += [_wrap_links(part[position:code.start()]), code.group(0)]
+        position = code.end()
+    pieces.append(_wrap_links(part[position:]))
+    return "".join(pieces), False
+
+
+def reply_pings(text: str, allowed_ids: set[int]) -> discord.AllowedMentions:
+    """User pings Claude wrote, limited to people from the chat; never roles or @everyone."""
+    ids = [int(i) for i in USER_MENTION_RE.findall(text)]
+    users = [discord.Object(id=i) for i in dict.fromkeys(ids) if i in allowed_ids]
+    return discord.AllowedMentions(
+        everyone=False, roles=False, replied_user=False, users=users[:MAX_PINGS]
     )
-    for part in rest:
-        await message.channel.send(part, allowed_mentions=NO_PINGS, suppress_embeds=True)
+
+
+async def send_reply(
+    message: discord.Message,
+    parts: list[str],
+    pings: discord.AllowedMentions = NO_PINGS,
+) -> discord.Message:
+    """First part as a reply without pinging the author, the rest right after it."""
+    first, *rest = [with_previews(part) for part in parts]
+    sent = await message.reply(
+        first[0], mention_author=False, allowed_mentions=pings, suppress_embeds=first[1]
+    )
+    for text, suppress in rest:
+        await message.channel.send(text, allowed_mentions=pings, suppress_embeds=suppress)
     return sent
 
 

@@ -31,6 +31,18 @@ and behavior; this file covers what to keep in mind when changing the code.
 - The account must not act on its own: no friend requests, no server joins,
   no status changes, no new DMs except the fallback DM to the owner who
   triggered a failed reply. Only `OWNER_IDS` can trigger anything.
+- Write tools (`claude/manage_tools.py`) run without a confirmation step:
+  the owner's request is the permission, and the prompt makes Claude ask
+  back (with image links) when the target is unclear. They check again in
+  code that the trigger came from an owner. Invites are only looked up,
+  never used.
+- Replies suppress link previews except for emoji/sticker image links
+  (`with_previews` in `utils/replies.py`); other links in such a message
+  are wrapped in `<…>`.
+- Replies may only ping users who wrote in the loaded chat (`reply_pings`),
+  never roles, `@everyone` or `@here`.
+- Cross-chat reads (`read_linked_message`) only follow links an owner
+  posted, so other people cannot pull in other chats.
 - Respect Discord rate limits: history requests go through the lock in
   `MessageCache`, never in parallel.
 - Do not connect to Discord or start the bot with real tokens yourself; the

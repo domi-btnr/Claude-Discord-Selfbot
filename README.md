@@ -125,15 +125,33 @@ unknown commands are ignored and only logged.
 - **Triggers:** author in `OWNER_IDS` (never the account itself), channel
   allowed, and a direct @-mention (`@everyone`, `@here` and role pings do
   not count), a reply to one of the account's messages, or a 1:1 DM.
+  Messages starting with `!` (after any mentions) never trigger a reply,
+  e.g. a reply to the account that only tells someone else what to do.
 - **Sessions:** every chat (DM, group, server channel) has its own Claude
   session that survives restarts. A new session starts with the last
   `HISTORY_START` messages; follow-up pings only send new messages. Claude
   Code compacts the context automatically when it gets close to the limit.
 - **Tools:** `WebSearch` and `WebFetch` (no private or local addresses),
-  plus `load_older_messages`, `view_images` and `load_messages_around` with
-  hard limits in code. All other Claude Code tools, claude.ai connectors
+  plus Discord tools with hard limits in code:
+  - chat: `load_older_messages`, `load_messages_around`, `view_images`,
+    `read_files` (PDF and text/code attachments), `message_details` (exact
+    times, stickers, emojis, files, reactions) and `read_linked_message`
+    (message links into other chats, only if an owner posted them)
+  - info: `user_profile` (public profile incl. bio, connections, badges,
+    colours, decorations) and `server_info` (overview, emojis, roles,
+    channels; any server via invite link)
+  - management: `audit_log`, `manage_emoji`, `manage_sticker`. Changes run
+    right away; if it is unclear which emoji or sticker is meant, Claude
+    asks back and shows the candidates' image links. Copies keep the
+    original name, emoji and description unless told otherwise.
+ All other Claude Code tools, claude.ai connectors
   (including past-chat search), memory and `CLAUDE.md` files are disabled,
   so the bot never sees other chats of the Claude account.
+- **Names and pings:** people appear under their server nickname plus
+  their display name when the two differ. Claude may ping people who wrote
+  in the loaded chat (at most 5 per reply, never roles or `@everyone`) and
+  uses Discord timestamps, channel mentions and message links. Link
+  previews stay off except for emoji and sticker images.
 - **Replies:** Discord-compatible Markdown, sent as a reply without ping and
   split into at most three messages. Anything that is not an AI reply
   (limits, errors) is an English block quote with a ⏳ or ⚠️ reaction.
