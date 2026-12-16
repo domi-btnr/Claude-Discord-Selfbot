@@ -60,11 +60,18 @@ def reply_pings(text: str, allowed_ids: set[int]) -> discord.AllowedMentions:
     )
 
 
+def _files(files: list[Path | discord.File] | None) -> list[discord.File]:
+    return [
+        f if isinstance(f, discord.File) else discord.File(f, filename=f.name)
+        for f in files or []
+    ]
+
+
 async def send_reply(
     message: discord.Message,
     parts: list[str],
     pings: discord.AllowedMentions = NO_PINGS,
-    files: list[Path] | None = None,
+    files: list[Path | discord.File] | None = None,
 ) -> discord.Message:
     """First part as a reply without pinging the author (with any files), the
     rest right after it."""
@@ -74,7 +81,7 @@ async def send_reply(
         mention_author=False,
         allowed_mentions=pings,
         suppress_embeds=first[1],
-        files=[discord.File(path, filename=path.name) for path in files or []],
+        files=_files(files),
     )
     for text, suppress in rest:
         await message.channel.send(text, allowed_mentions=pings, suppress_embeds=suppress)
@@ -88,10 +95,12 @@ def quote(text: str) -> str:
     return quoted
 
 
-async def send_system(message: discord.Message, text: str) -> discord.Message | None:
+async def send_system(
+    message: discord.Message, text: str, files: list[discord.File] | None = None
+) -> discord.Message | None:
     """A non-AI status message (English, block quote). None if it failed."""
     try:
-        return await send_reply(message, [quote(text)])
+        return await send_reply(message, [quote(text)], files=list(files or []))
     except discord.HTTPException as exc:
         log.warning("Could not send a system message to %s: %s", message.id, exc)
         return None

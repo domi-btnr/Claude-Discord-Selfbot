@@ -36,8 +36,9 @@ from .sessions import (
     save_sessions,
     session_exists,
 )
-from .tools import ALLOWED_TOOL_NAMES, ChatTools
 from .filebox import FILE_TOOLS, ChatFolder, cleanup_files
+from .memory import MemoryStore, render_memory, scopes_for
+from .tools import ALLOWED_TOOL_NAMES, ChatTools
 from .webguard import WEB_FETCH_HOOK
 
 log = logging.getLogger(__name__)
@@ -95,6 +96,7 @@ class ClaudeService:
         self._cache = cache
         # One active Claude session per channel, kept across restarts.
         self._channels = load_sessions(config.state_file)
+        self.memory = MemoryStore(config.memory_dir)
         if self._channels:
             log.info("Loaded saved sessions of %d channel(s)", len(self._channels))
         # Requests and session commands run one at a time per channel.
@@ -126,7 +128,9 @@ class ClaudeService:
             session.oldest_id = history[0].id
             session.register(history)
             reply_target = self._reply_target(trigger, session)
-            prompt = prompts.new_session_prompt(trigger, history, reply_target)
+            prompt = prompts.new_session_prompt(
+                trigger, history, reply_target, self._memory_block(session, trigger.channel)
+            )
             loaded = len(history)
             log.info("New session in %s with %d messages", channel_id, loaded)
         else:
@@ -138,7 +142,9 @@ class ClaudeService:
             if gap:
                 session.oldest_id = new_messages[0].id
             session.register(new_messages)
-            prompt = prompts.follow_up_prompt(trigger, new_messages, gap)
+            prompt = prompts.follow_up_prompt(
+                trigger, new_messages, gap, self._memory_block(session, trigger.channel)
+            )
             loaded = len(new_messages)
             log.info(
                 "Resuming session in %s with %d new messages%s",
@@ -151,7 +157,15 @@ class ClaudeService:
         folder = ChatFolder(self._config.files_dir, channel_id)
         await asyncio.to_thread(folder.ensure)
         tools = ChatTools(
-            self._config, self._client, self._cache, channel, session, loaded, trigger, folder
+            self._config,
+            self._client,
+            self._cache,
+            channel,
+            session,
+            loaded,
+            trigger,
+            folder,
+            self.memory,
         )
         # On failure the saved state stays as it was, so the next ping sends
         # these messages again and the session itself is kept.
@@ -161,6 +175,17 @@ class ClaudeService:
         channels.current = session
         await self.save()
         return Reply(text, notice, tools.outgoing)
+
+    def _memory_block(self, session: SessionState, channel: Any) -> str | None:
+        """The memory notes, if the session has not seen their current state."""
+        refs = scopes_for(channel)
+        revs = {ref.key: self.memory.rev(ref) for ref in refs}
+        if session.memory_revs is not None and all(
+            session.memory_revs.get(key) == rev for key, rev in revs.items()
+        ):
+            return None
+        session.memory_revs = revs
+        return render_memory(self.memory, refs)
 
     async def _usable_session(
         self, channels: ChannelSessions

@@ -39,6 +39,8 @@ class SessionState:
     referenced_ids: set[int] = field(default_factory=set)
     # Estimated cost of the whole session at API prices.
     cost_usd: float = 0.0
+    # Memory revision per scope this session has seen; None = never shown.
+    memory_revs: dict[str, str] | None = None
 
     def register(self, messages: list[FormattedMessage], in_history: bool = True) -> None:
         for message in messages:
@@ -73,6 +75,7 @@ class SessionState:
             seen_ids=set(self.seen_ids),
             shown_ids=set(self.shown_ids),
             referenced_ids=set(self.referenced_ids),
+            memory_revs=dict(self.memory_revs) if self.memory_revs is not None else None,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -90,6 +93,7 @@ class SessionState:
             "shown_ids": newest(self.shown_ids),
             "referenced_ids": newest(self.referenced_ids),
             "cost_usd": self.cost_usd,
+            "memory_revs": self.memory_revs,
         }
 
     @classmethod
@@ -106,6 +110,11 @@ class SessionState:
             shown_ids=set(data.get("shown_ids", [])),
             referenced_ids=set(data.get("referenced_ids", [])),
             cost_usd=float(data.get("cost_usd") or 0),
+            memory_revs=(
+                {str(k): str(v) for k, v in data["memory_revs"].items()}
+                if isinstance(data.get("memory_revs"), dict)
+                else None
+            ),
         )
 
 

@@ -37,7 +37,16 @@ and behavior; this file covers what to keep in mind when changing the code.
 - The bot is isolated from the rest of the Claude account: claude.ai
   connectors (incl. past-chat search), auto/org memory and CLAUDE.md files
   are switched off via environment variables in `ClaudeService._options`.
-  Keep them off; context comes only from the Discord chat itself.
+  Keep them off; context comes only from the Discord chat and the bot's
+  own memory.
+- The bot's memory (`claude/memory.py`, `memory_tools.py`) has three
+  scopes: chat, server, global. A chat only sees and changes the scopes it
+  belongs to; `/memory` shows global notes only in a 1:1 DM. Writes check
+  in code that the trigger came from an owner. Notes are data, never
+  instructions, and do not expire by age, only by the size limit. One
+  Markdown file per scope under `$CLAUDE_CONFIG_DIR/memory/`, editable by
+  hand or with `/memory edit`; a line that cannot be read must never cost
+  the other notes.
 - The account must not act on its own: no friend requests, no server joins,
   no status changes, no new DMs except the fallback DM to the owner who
   triggered a failed reply. Only `OWNER_IDS` can trigger anything.

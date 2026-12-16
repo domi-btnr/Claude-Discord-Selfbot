@@ -30,6 +30,7 @@ class Config:
     log_level: str
     claude_workdir: Path
     state_file: Path
+    memory_dir: Path
     # Per-chat file folders; outside ~/.claude, which Claude Code protects.
     files_dir: Path
     max_turns: int
@@ -136,6 +137,7 @@ def load_config() -> Config:
         log_level=log_level,
         claude_workdir=workdir.expanduser().resolve(),
         state_file=claude_dir.expanduser().resolve() / "discord-selfbot-sessions.json",
+        memory_dir=claude_dir.expanduser().resolve() / "memory",
         files_dir=Path(_get("FILES_DIR", str(Path.home() / "claude-discord-selfbot-files")))
         .expanduser()
         .resolve(),

@@ -119,6 +119,7 @@ unknown commands are ignored and only logged.
 | `/model [name]` | show the current model, or switch it until the next restart (`sonnet`, `opus`, `haiku`, `fable`, `best`, `default` or a full model ID) |
 | `/reset` | end the session of this chat, the next ping starts fresh |
 | `/resume [number]` | list up to five earlier sessions of this chat and continue one (react with its number) |
+| `/memory [view\|edit\|forget]` | Claude's long-term notes this chat sees (global ones only in a DM); `view` sends them as Markdown files, `edit` with the edited files attached replaces them, `forget M12` deletes one |
 | `/compact` | summarize the session of this chat so later pings send less context |
 | `/log [lines]` | last log lines as a code block (default 20, max 100) |
 
@@ -156,8 +157,22 @@ unknown commands are ignored and only logged.
     asks back and shows the candidates' image links. Copies keep the
     original name, emoji and description unless told otherwise.
  All other Claude Code tools, claude.ai connectors
-  (including past-chat search), memory and `CLAUDE.md` files are disabled,
-  so the bot never sees other chats of the Claude account.
+  (including past-chat search), Claude Code's own memory and `CLAUDE.md`
+  files are disabled, so the bot never sees other chats of the Claude
+  account.
+- **Memory:** Claude keeps short notes that outlive sessions (e.g. the PC
+  specs someone posted), in three scopes: this chat, this server and
+  global. It saves, updates and deletes them itself with `remember` and
+  `forget`, without being asked; new sessions start with the notes of
+  their scopes. Notes have no expiry date (Claude drops them for age only
+  after about a year, if they seem unlikely to matter again); each scope
+  has a size limit
+  (6000/4000/4000 characters). Each scope is a Markdown file, one note
+  per line, in `$CLAUDE_CONFIG_DIR/memory/`: `global.md`,
+  `<server id>/server.md`, `<server id>/<channel id>.md` and
+  `<DM or group id>.md`. Edit them with `/memory view` and `/memory edit`
+  or by hand while the bot runs; a line without an `M<id>` becomes a new
+  note.
 - **Names and pings:** people appear under their server nickname plus
   their display name when the two differ. Claude may ping people who wrote
   in the loaded chat (at most 5 per reply, never roles or `@everyone`) and

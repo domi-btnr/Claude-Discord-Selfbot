@@ -30,6 +30,8 @@ from .downloads import DownloadError, download
 from .filebox import MAX_READ_PDF_BYTES, ChatFolder
 from .info_tools import InfoTools
 from .manage_tools import ManageTools
+from .memory import MemoryStore
+from .memory_tools import MemoryTools
 from .sessions import SessionState
 from .toolkit import (
     image_content,
@@ -55,6 +57,7 @@ TOOL_NAMES = (
     "read_linked_message",
     *InfoTools.TOOL_NAMES,
     *ManageTools.TOOL_NAMES,
+    *MemoryTools.TOOL_NAMES,
 )
 ALLOWED_TOOL_NAMES = [f"mcp__{SERVER_NAME}__{name}" for name in TOOL_NAMES]
 
@@ -138,6 +141,7 @@ class ChatTools:
         loaded: int,
         trigger: discord.Message,
         folder: ChatFolder,
+        memory: MemoryStore,
     ) -> None:
         self.config = config
         self.client = client
@@ -156,6 +160,7 @@ class ChatTools:
         self.downloads = 0
         self.info = InfoTools(self)
         self.manage = ManageTools(self)
+        self.memory = MemoryTools(self, memory)
 
     def server(self) -> McpSdkServerConfig:
         config = self.config
@@ -254,6 +259,7 @@ class ChatTools:
             )(self.read_linked_message),
             *self.info.tools(),
             *self.manage.tools(),
+            *self.memory.tools(),
         ]
         return create_sdk_mcp_server(name=SERVER_NAME, version="1.0.0", tools=tools)
 
