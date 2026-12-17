@@ -450,12 +450,15 @@ class ChatTools:
         """Channel ID and label of a chat whose files may be used here."""
         if self.trigger.author.id not in self.config.owner_ids:
             return "Only an Owner can use files from other chats."
+        this_chat = f"That is this chat; its folder is {self.folder.path}."
         if value.lower() in ("dm", "dms"):
             # Never opens a new DM, only uses one that exists.
             for channel in self.client.private_channels:
                 recipient = getattr(channel, "recipient", None)
                 if isinstance(channel, discord.DMChannel) and recipient is not None:
                     if recipient.id == self.trigger.author.id:
+                        if channel.id == self.channel.id:
+                            return this_chat
                         return channel.id, f"the DM with {recipient.name}"
             return "There is no DM between the account and you."
         match = CHANNEL_LINK_RE.search(value)
@@ -463,7 +466,7 @@ class ChatTools:
         if channel_id is None:
             return "chat must be \"dm\", a channel or message link, or a channel ID."
         if channel_id == self.channel.id:
-            return f"That is this chat; its folder is {self.folder.path}."
+            return this_chat
         # Only chats an Owner pointed to here, so nobody else can pull files in.
         if channel_id not in self.cache.channel(self.channel.id).external_channels():
             return "Only chats that an Owner linked or mentioned in this chat work."
