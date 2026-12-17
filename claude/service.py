@@ -25,7 +25,7 @@ from claude_agent_sdk import (
 from core.config import Config
 from history.cache import MessageCache
 from history.formatter import FormattedMessage
-from utils.text import display_name, shorten
+from utils.text import display_name, format_reset, shorten
 from . import prompts
 from .sessions import (
     MAX_PREVIOUS_SESSIONS,
@@ -51,9 +51,19 @@ MAX_CLI_LINE_BYTES = 64 * 1024 * 1024
 
 
 class QuotaExhaustedError(Exception):
-    def __init__(self, reason: str, resets_at: int | None = None) -> None:
+    def __init__(self, reason: str, resets_at: int | None = None, plan: bool = True) -> None:
         super().__init__(reason)
         self.resets_at = resets_at
+        # False: a short API rate limit, not the plan's usage limit.
+        self.plan = plan
+
+    def user_message(self) -> str:
+        if not self.plan:
+            return "Claude is rate limited right now, try again in a minute."
+        reset = format_reset(self.resets_at)
+        if reset:
+            return f"Claude usage limit reached, available again at {reset}."
+        return "Claude usage limit reached."
 
 
 class EmptyResponseError(Exception):
@@ -180,17 +190,6 @@ class ClaudeService:
         await self.save()
         return Reply(text, notice, tools.outgoing)
 
-    def _memory_block(self, session: SessionState, channel: Any) -> str | None:
-        """The memory notes, if the session has not seen their current state."""
-        refs = scopes_for(channel)
-        revs = {ref.key: self.memory.rev(ref) for ref in refs}
-        if session.memory_revs is not None and all(
-            session.memory_revs.get(key) == rev for key, rev in revs.items()
-        ):
-            return None
-        session.memory_revs = revs
-        return render_memory(self.memory, refs)
-
     async def _transcript_size(self, session: SessionState | None) -> int | None:
         if session is None or not session.session_id:
             return None
@@ -220,6 +219,17 @@ class ClaudeService:
             channels.current = attempt
             log.info("The failed run is in session %s, keeping its state", saved.session_id)
         await self.save()
+
+    def _memory_block(self, session: SessionState, channel: Any) -> str | None:
+        """The memory notes, if the session has not seen their current state."""
+        refs = scopes_for(channel)
+        revs = {ref.key: self.memory.rev(ref) for ref in refs}
+        if session.memory_revs is not None and all(
+            session.memory_revs.get(key) == rev for key, rev in revs.items()
+        ):
+            return None
+        session.memory_revs = revs
+        return render_memory(self.memory, refs)
 
     async def _usable_session(
         self, channels: ChannelSessions
@@ -497,7 +507,8 @@ class ClaudeService:
     def _quota_error(self, reason: str) -> QuotaExhaustedError:
         rejected = [i for i, _ in self.rate_limits.values() if i.status == "rejected"]
         resets_at = max((i.resets_at or 0 for i in rejected), default=0)
-        return QuotaExhaustedError(reason, resets_at or None)
+        # Without a rejected window it was a short rate limit, not the plan.
+        return QuotaExhaustedError(reason, resets_at or None, plan=bool(rejected))
 
     async def cleanup_files(self) -> int:
         return await asyncio.to_thread(cleanup_files, self._config.files_dir)

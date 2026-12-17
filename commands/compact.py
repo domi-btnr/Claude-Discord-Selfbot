@@ -4,7 +4,6 @@ import logging
 
 from claude.service import NoSessionError, QuotaExhaustedError
 from utils.replies import send_system
-from utils.text import format_reset
 from .base import BotCommand, Context
 
 log = logging.getLogger(__name__)
@@ -24,13 +23,7 @@ async def run(ctx: Context) -> None:
         await send_system(ctx.message, "There is no session in this chat yet.")
         return
     except QuotaExhaustedError as exc:
-        reset = format_reset(exc.resets_at)
-        await send_system(
-            ctx.message,
-            f"Claude usage limit reached, available again at {reset}."
-            if reset
-            else "Claude usage limit reached.",
-        )
+        await send_system(ctx.message, exc.user_message())
         return
     except TimeoutError:
         await send_system(ctx.message, "Compacting timed out, the session is unchanged.")

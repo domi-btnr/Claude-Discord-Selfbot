@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import discord
@@ -10,14 +11,22 @@ from claude.service import ModelUnavailableError, QuotaExhaustedError
 from core.preflight import reply_blocker
 from core.triggers import is_addressed, is_owner_message, parse_command
 from utils.markdown import to_discord_markdown
-from utils.replies import notify_in_dm, react, reply_pings, send_reply, send_system
+from utils.replies import (
+    ReplyError,
+    notify_in_dm,
+    react,
+    reply_pings,
+    send_reply,
+    send_system,
+)
 from utils.splitting import split_message
-from utils.text import format_reset
 
 if TYPE_CHECKING:
     from core.bot import DiscordClaudeBot
 
 log = logging.getLogger(__name__)
+
+FILES_TOO_LARGE = "Couldn't attach the files, they are too large for Discord."
 
 
 class Responder(commands.Cog):
@@ -57,14 +66,7 @@ class Responder(commands.Cog):
                 reply = await self.bot.claude.respond(message.channel, message)
         except QuotaExhaustedError as exc:
             log.warning("Usage limit reached: %s", exc)
-            reset = format_reset(exc.resets_at)
-            await self._notify(
-                message,
-                "⏳",
-                f"Claude usage limit reached, available again at {reset}."
-                if reset
-                else "Claude usage limit reached.",
-            )
+            await self._notify(message, "⏳", exc.user_message())
             return
         except ModelUnavailableError as exc:
             default = self.bot.config.claude_model
@@ -94,13 +96,26 @@ class Responder(commands.Cog):
         parts = split_message(text)
         # Only people who wrote in the loaded chat can be pinged, never the account.
         people = self.bot.cache.channel(message.channel.id).author_ids() - {me.id if me else 0}
+        pings = reply_pings(text, people)
+        files = reply.files
         try:
-            await send_reply(message, parts, reply_pings(text, people), reply.files)
-        except discord.HTTPException as exc:
+            try:
+                await send_reply(message, parts, pings, files)
+            except ReplyError as exc:
+                if exc.sent or not files or not exc.files_too_large:
+                    raise
+                log.warning("Files too large for %s, replying without them", message.id)
+                files = []
+                parts = split_message(f"{text}\n-# {FILES_TOO_LARGE}")
+                await send_reply(message, parts, pings)
+        except ReplyError as exc:
             log.warning("Could not post the reply to %s: %s", message.id, exc)
-            # The reply is already paid for, so deliver it by DM instead.
+            # The reply is already paid for, so deliver the rest by DM instead.
             await self._report_failure(
-                message, f"Couldn't post the reply in this channel: {exc.text or exc}.", parts
+                message,
+                f"Couldn't post the reply in this channel: {exc.cause.text or exc}.",
+                parts[exc.sent:],
+                files if not exc.sent else [],
             )
             return
         log.info("Replied to %s with %d message(s)", message.id, len(parts))
@@ -111,11 +126,15 @@ class Responder(commands.Cog):
             await notify_in_dm(message, text)
 
     async def _report_failure(
-        self, message: discord.Message, reason: str, reply_parts: list[str] | None = None
+        self,
+        message: discord.Message,
+        reason: str,
+        reply_parts: list[str] | None = None,
+        files: list[Path] | None = None,
     ) -> None:
         """React with ⚠️ (if possible) and send the reason, plus any reply, by DM."""
         await react(message, "⚠️")
-        await notify_in_dm(message, reason, reply_parts)
+        await notify_in_dm(message, reason, reply_parts, files)
 
 
 async def setup(bot: DiscordClaudeBot) -> None:

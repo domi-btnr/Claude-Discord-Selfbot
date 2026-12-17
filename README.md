@@ -184,7 +184,9 @@ unknown commands are ignored and only logged.
 - **Can't post:** before asking Claude, the bot checks whether it may post
   in the channel. If not, it reacts with ⚠️ where possible, spends no usage
   and sends the message and the reason to the owner by DM. A finished reply
-  that cannot be posted is delivered the same way.
+  that cannot be posted is delivered the same way (only the parts that did
+  not go out, with its files). Files too large for Discord are left off and
+  the reply says so.
 - **Cleanup:** sessions not used for `SESSION_RETENTION_DAYS` are deleted on
   start and then daily. Files in the chat folders unused for 6 hours are
   deleted hourly.
