@@ -35,6 +35,7 @@ from .sessions import (
     load_sessions,
     save_sessions,
     session_exists,
+    transcript_size,
 )
 from .filebox import FILE_TOOLS, ChatFolder, cleanup_files
 from .memory import MemoryStore, render_memory, scopes_for
@@ -167,9 +168,12 @@ class ClaudeService:
             folder,
             self.memory,
         )
-        # On failure the saved state stays as it was, so the next ping sends
-        # these messages again and the session itself is kept.
-        text, session_id = await self._run(prompt, session, tools, channel_id)
+        size_before = await self._transcript_size(saved)
+        try:
+            text, session_id = await self._run(prompt, session, tools, channel_id)
+        except Exception:
+            await self._keep_failed_run(channels, saved, session, size_before)
+            raise
         session.session_id = session_id
         session.last_used = time.time()
         channels.current = session
@@ -186,6 +190,36 @@ class ClaudeService:
             return None
         session.memory_revs = revs
         return render_memory(self.memory, refs)
+
+    async def _transcript_size(self, session: SessionState | None) -> int | None:
+        if session is None or not session.session_id:
+            return None
+        return await asyncio.to_thread(
+            transcript_size, self._config.claude_workdir, session.session_id
+        )
+
+    async def _keep_failed_run(
+        self,
+        channels: ChannelSessions,
+        saved: SessionState | None,
+        attempt: SessionState,
+        size_before: int | None,
+    ) -> None:
+        """After a failed run on an existing session, keep what it changed.
+
+        Its cost always counts. If the transcript grew, Claude got the
+        prompt, so its messages count as sent; otherwise the next ping
+        sends them again.
+        """
+        if saved is None:
+            return
+        saved.cost_usd = attempt.cost_usd
+        size_after = await self._transcript_size(saved)
+        if size_before is not None and size_after is not None and size_after != size_before:
+            attempt.last_used = time.time()
+            channels.current = attempt
+            log.info("The failed run is in session %s, keeping its state", saved.session_id)
+        await self.save()
 
     async def _usable_session(
         self, channels: ChannelSessions

@@ -154,15 +154,23 @@ class ChannelSessions:
 
 
 def load_sessions(path: Path) -> dict[int, ChannelSessions]:
-    """Channel -> sessions from the state file; empty if missing or broken."""
+    """Channel -> sessions from the state file; unreadable entries are skipped."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-        return {int(k): ChannelSessions.from_dict(v) for k, v in raw.items()}
+        if not isinstance(raw, dict):
+            raise ValueError("not an object")
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError, TypeError, AttributeError):
-        log.warning("Could not read %s, starting without saved sessions", path)
+    except (OSError, ValueError) as exc:
+        log.warning("Could not read %s (%s), starting without saved sessions", path, exc)
         return {}
+    channels: dict[int, ChannelSessions] = {}
+    for key, value in raw.items():
+        try:
+            channels[int(key)] = ChannelSessions.from_dict(value)
+        except (ValueError, TypeError, AttributeError, KeyError) as exc:
+            log.warning("Skipping the saved sessions of channel %s: %s", key, exc)
+    return channels
 
 
 def save_sessions(path: Path, channels: dict[int, ChannelSessions]) -> None:
@@ -176,6 +184,12 @@ def save_sessions(path: Path, channels: dict[int, ChannelSessions]) -> None:
 def session_exists(workdir: Path, session_id: str) -> bool:
     """Blocking. False if the session file is gone (e.g. the volume was reset)."""
     return get_session_info(session_id, directory=str(workdir)) is not None
+
+
+def transcript_size(workdir: Path, session_id: str) -> int | None:
+    """Blocking. Size of the session's transcript file, None if it is gone."""
+    info = get_session_info(session_id, directory=str(workdir))
+    return info.file_size if info else None
 
 
 def delete_old_sessions(workdir: Path, retention_days: float) -> set[str]:
