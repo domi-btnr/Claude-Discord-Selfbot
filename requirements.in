@@ -1,6 +1,8 @@
 aiohttp
 claude-agent-sdk
-discord.py-self
+# Unreleased master: 2.1.0 cannot change the client identity (headers_context),
+# which core/bot.py needs.
+discord.py-self @ https://github.com/dolfies/discord.py-self/archive/f3301d9a0a8561885c926a98524db37734b4cf67.zip
 Pillow
 pypdf
 python-dotenv

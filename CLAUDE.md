@@ -64,6 +64,11 @@ and behavior; this file covers what to keep in mind when changing the code.
   `chat_files`) only reach chats an owner linked or mentioned in the
   current chat, or the triggering owner's own DM, so other people cannot
   pull in other chats.
+- The account presents itself as the Discord desktop client
+  (`HeadersContext.desktop()` in `DiscordClaudeBot.headers_context`,
+  values from the library's info API). With the library's default web
+  client identity Discord revokes the token right after READY (close code
+  4003, then 4004) and signs out every client of the account.
 - Respect Discord rate limits: history requests go through the lock in
   `MessageCache`, never in parallel.
 - Do not connect to Discord or start the bot with real tokens yourself; the
@@ -164,6 +169,11 @@ Keep the header `pip-compile` writes: Dependabot uses it to resolve
 sub-dependencies together instead of bumping single pins. Then rebuild the
 image and test briefly. The Claude Code CLI version is tied to the
 `claude-agent-sdk` version.
+
+`discord.py-self` is pinned to a commit of its master branch (archive URL
+in `requirements.in`): release 2.1.0 has no `headers_context` hook, which
+`core/bot.py` needs. Dependabot cannot bump that pin; move back to a
+PyPI release once one newer than 2.1.0 exists.
 
 Dependabot opens one grouped pull request per quarter and CI checks it. A
 new `claude-agent-sdk` brings a new CLI: CI only proves it starts, so after

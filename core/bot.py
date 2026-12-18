@@ -47,6 +47,13 @@ class DiscordClaudeBot(commands.Bot):
             await self.load_extension(extension)
         log.info("Loaded cogs: %s", ", ".join(sorted(self.cogs)))
 
+    async def headers_context(self) -> discord.HeadersContext:
+        # Discord revokes the token right after READY for the library's
+        # default web client identity; the desktop client one is accepted.
+        http = self.http
+        session = http._HTTPClient__asession  # type: ignore[attr-defined]
+        return await discord.HeadersContext.desktop(session, http.proxy, http.proxy_auth)
+
     async def on_message(self, message: discord.Message, /) -> None:
         pass  # handled by the cogs; never process ext.commands
 

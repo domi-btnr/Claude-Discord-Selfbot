@@ -42,7 +42,7 @@ curl-cffi==0.17.1
     # via discord-py-self
 discord-protos==0.0.2
     # via discord-py-self
-discord-py-self==2.1.0
+discord-py-self @ https://github.com/dolfies/discord.py-self/archive/f3301d9a0a8561885c926a98524db37734b4cf67.zip
     # via -r requirements.in
 frozenlist==1.8.0
     # via
