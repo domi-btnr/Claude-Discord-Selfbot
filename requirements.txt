@@ -32,7 +32,7 @@ cffi==2.1.1
     # via
     #   cryptography
     #   curl-cffi
-claude-agent-sdk==0.2.190
+claude-agent-sdk==0.2.205
     # via -r requirements.in
 click==8.5.1
     # via uvicorn
@@ -95,9 +95,9 @@ pydantic-core==2.50.5
     # via pydantic
 pyjwt==2.15.1
     # via mcp
-pypdf==7.3.1
+pypdf==7.4.2
     # via -r requirements.in
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via -r requirements.in
 python-multipart==0.0.34
     # via mcp
